@@ -1,0 +1,79 @@
+import cv2
+import tensorflow as tf
+import tensorflow_hub as hub
+import numpy as np
+
+# Load SSD MobileNet model from TensorFlow Hub
+print("Loading model... please wait")
+model = hub.load("https://tfhub.dev/tensorflow/ssd_mobilenet_v2/2")
+print("Model loaded successfully")
+
+# COCO class labels (partial list)
+category_index = {
+    1: "person",
+    2: "bicycle",
+    3: "car",
+    17: "cat",
+    18: "dog"
+}
+
+# Open webcam
+cap = cv2.VideoCapture(0)
+
+if not cap.isOpened():
+    print("Error: Cannot access webcam")
+    exit()
+
+while True:
+    ret, frame = cap.read()
+    if not ret:
+        break
+
+    # Convert BGR to RGB
+    frame_rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+
+    # Convert to tensor and add batch dimension
+    input_tensor = tf.convert_to_tensor(frame_rgb)
+    input_tensor = input_tensor[tf.newaxis, ...]
+
+    # Run object detection
+    detections = model(input_tensor)
+
+    boxes = detections["detection_boxes"][0].numpy()
+    scores = detections["detection_scores"][0].numpy()
+    classes = detections["detection_classes"][0].numpy().astype(int)
+
+    h, w, _ = frame.shape
+
+    for i in range(len(scores)):
+        if scores[i] > 0.5:
+            y1, x1, y2, x2 = boxes[i]
+
+            x1, y1 = int(x1 * w), int(y1 * h)
+            x2, y2 = int(x2 * w), int(y2 * h)
+
+            class_id = classes[i]
+            label = category_index.get(class_id, "Object")
+
+            # Draw bounding box
+            cv2.rectangle(frame, (x1, y1), (x2, y2), (0,255,0), 2)
+
+            # Draw label
+            cv2.putText(
+                frame,
+                label,
+                (x1, y1 - 10),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                0.7,
+                (255,0,0),
+                2
+            )
+
+    cv2.imshow("Webcam Object Detection", frame)
+
+    # Press ESC to exit
+    if cv2.waitKey(1) & 0xFF == 27:
+        break
+
+cap.release()
+cv2.destroyAllWindows()
